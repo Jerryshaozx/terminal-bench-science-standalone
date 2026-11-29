@@ -1,47 +1,48 @@
-name: Hidden Demand Discovery validation
-
+name: Promotion forecasting Harbor validation
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  validate:
+  test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 350
     env:
-      TASK: tasks/mathematical-sciences/statistics/hidden-demand-discovery
+      TASK: tasks/mathematical-sciences/statistics/promotion-demand-forecast
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - name: Install Harbor and verify Docker
+        with:
+          enable-cache: false
+      - name: Install Harbor
+        run: uv tool install --python 3.12 harbor==0.21.0
+      - name: Build the three images
         run: |
-          uv tool install --python 3.12 harbor==0.21.0
-          harbor --version
-          docker info --format '{{.ServerVersion}}'
-          docker compose version
-      - name: G0 - Build the task images
-        run: |
+          set -eu
           CONTEXT_DIR="$GITHUB_WORKSPACE/$TASK/environment" docker compose -f "$TASK/environment/docker-compose.yaml" build
-          docker build -t demand-verifier-check "$TASK/tests"
-      - name: G1 and G2 - Check actual Harbor rewards
+          docker build -t promotion-verifier-check "$TASK/tests"
+      - name: Oracle and Nop gates
         run: |
-          set -euo pipefail
-          harbor run -p "$TASK" -a oracle -e docker --job-name demand-oracle
-          python3 ci_checks/check-verifier-output.py jobs/demand-oracle --expect-reward 1
-          harbor run -p "$TASK" -a nop -e docker --job-name demand-nop
-          python3 ci_checks/check-verifier-output.py jobs/demand-nop --expect-reward 0
-          printf 'G0 build passed; Harbor Oracle = 1 and Nop = 0.\n' >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep validation output
+          set -eu
+          harbor run -p "$TASK" -a oracle -e docker --job-name promotion-oracle
+          python3 ci_checks/check-verifier-output.py jobs/promotion-oracle --expect-reward 1
+          harbor run -p "$TASK" -a nop -e docker --job-name promotion-nop
+          python3 ci_checks/check-verifier-output.py jobs/promotion-nop --expect-reward 0
+      - name: Astra (three trials on the same revision)
+        env:
+          OPENAI_API_KEY: ${{ secrets.ASTRA_API_KEY }}
+        run: |
+          set -eu
+          test -n "$OPENAI_API_KEY"
+          harbor run -p "$TASK" -a terminus-2 -m openai/gpt-6-astra -e docker \
+            --ak api_base=https://sub.scitrace.cc/v1 --ak use_responses_api=false \
+            -k 3 -n 1 --job-name promotion-astra
+      - name: Keep the raw Harbor job results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: demand-harbor-validation
-          path: |
-            jobs/demand-oracle/**/result.json
-            jobs/demand-oracle/**/verifier/reward.txt
-            jobs/demand-nop/**/result.json
-            jobs/demand-nop/**/verifier/reward.txt
+          name: promotion-harbor-jobs
+          path: jobs/
           if-no-files-found: ignore
+          retention-days: 14
