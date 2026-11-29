@@ -1,0 +1,47 @@
+name: Hidden Demand Discovery validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TASK: tasks/mathematical-sciences/statistics/hidden-demand-discovery
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Harbor and verify Docker
+        run: |
+          uv tool install --python 3.12 harbor==0.21.0
+          harbor --version
+          docker info --format '{{.ServerVersion}}'
+          docker compose version
+      - name: G0 - Build the task images
+        run: |
+          CONTEXT_DIR="$GITHUB_WORKSPACE/$TASK/environment" docker compose -f "$TASK/environment/docker-compose.yaml" build
+          docker build -t demand-verifier-check "$TASK/tests"
+      - name: G1 and G2 - Check actual Harbor rewards
+        run: |
+          set -euo pipefail
+          harbor run -p "$TASK" -a oracle -e docker --job-name demand-oracle
+          python3 ci_checks/check-verifier-output.py jobs/demand-oracle --expect-reward 1
+          harbor run -p "$TASK" -a nop -e docker --job-name demand-nop
+          python3 ci_checks/check-verifier-output.py jobs/demand-nop --expect-reward 0
+          printf 'G0 build passed; Harbor Oracle = 1 and Nop = 0.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep validation output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demand-harbor-validation
+          path: |
+            jobs/demand-oracle/**/result.json
+            jobs/demand-oracle/**/verifier/reward.txt
+            jobs/demand-nop/**/result.json
+            jobs/demand-nop/**/verifier/reward.txt
+          if-no-files-found: ignore
