@@ -1,0 +1,50 @@
+name: Harbor Astra self-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      attempts:
+        description: Number of Astra trials
+        type: choice
+        options: ['1', '2', '3']
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  astra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      TASK: tasks/mathematical-sciences/statistics/hidden-demand-discovery
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Install Harbor
+        run: uv tool install --python 3.12 harbor==0.21.0
+      - name: Run Astra in Harbor
+        env:
+          OPENAI_API_KEY: ${{ secrets.ASTRA_API_KEY }}
+          ATTEMPTS: ${{ inputs.attempts }}
+        run: |
+          set -euo pipefail
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo '::error::Configure ASTRA_API_KEY as an Actions repository secret.'
+            exit 1
+          fi
+          case "$ATTEMPTS" in 1|2|3) ;; *) exit 2 ;; esac
+          harbor run -p "$TASK" -a terminus-2 -m openai/gpt-6-astra -e docker \
+            --ak api_base=https://sub.scitrace.cc/v1 --ak use_responses_api=false \
+            -k "$ATTEMPTS" -n 1 --job-name demand-astra
+      - name: Keep Harbor trial evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demand-astra-harbor
+          path: jobs/demand-astra/
+          if-no-files-found: ignore
+          retention-days: 14
