@@ -38,7 +38,7 @@ jobs:
           fi
           case "$ATTEMPTS" in 1|2|3) ;; *) exit 2 ;; esac
           harbor run -p "$TASK" -a terminus-2 -m openai/gpt-6-astra -e docker \
-            --ak api_base=https://sub.scitrace.cc/v1 --ak use_responses_api=true \
+            --ak api_base=https://sub.scitrace.cc/v1 --ak use_responses_api=false \
             -k "$ATTEMPTS" -n 1 --job-name demand-astra
       - name: Keep Harbor trial evidence
         if: always()
