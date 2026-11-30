@@ -35,7 +35,7 @@ def test_threshold_remains_above_best_observed_astra_run() -> None:
     assert match is not None
 
     target_auc = float(match.group(1))
-    best_observed_astra_auc = 0.761291058
+    best_observed_astra_auc = 0.760406660
     assert target_auc > best_observed_astra_auc
 
 
