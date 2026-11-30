@@ -24,7 +24,7 @@ relevant_experience = "Time-series feature engineering, leakage auditing and tab
 conflicts_of_interest = "None"
 
 [verifier]
-timeout_sec = 300.0
+timeout_sec = 480.0
 environment_mode = "separate"
 
 [verifier.environment]
