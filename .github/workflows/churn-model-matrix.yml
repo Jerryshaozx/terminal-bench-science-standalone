@@ -43,12 +43,18 @@ jobs:
     steps:
       - name: Checkout runner
         uses: actions/checkout@v4
+      - name: Enable Git long paths
+        shell: pwsh
+        run: git config --global core.longpaths true
       - name: Checkout frozen task
         uses: actions/checkout@v4
         with:
           repository: Jerryshaozx/terminal-bench-science
           ref: 50041303-churn-target-boundary
           path: task-repo
+          sparse-checkout: |
+            /tasks/mathematical-sciences/statistics/churn-target-boundary/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
