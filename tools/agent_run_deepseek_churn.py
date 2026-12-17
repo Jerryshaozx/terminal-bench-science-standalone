@@ -38,6 +38,7 @@ MAX_STEPS_DEFAULT = 100
 MAX_SECONDS_DEFAULT = 5400.0
 COMMAND_SECONDS_DEFAULT = 300
 PER_RUN_TIMEOUT = 180
+COMPACT_PROMPT_TOKENS = 120_000
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_run import TOOLS, Sandbox  # noqa: E402
@@ -61,6 +62,27 @@ def oai_tools() -> list[dict]:
              "function": {"name": tool["name"], "description": tool["description"],
                           "parameters": tool["input_schema"]}}
             for tool in TOOLS]
+
+
+def compact_history(messages: list[dict], recent: int = 16, limit: int = 1200) -> bool:
+    """Shrink old tool payloads while preserving every API-required message pair."""
+    cutoff = len(messages) - recent
+    if cutoff <= 2:
+        return False
+    changed = False
+    marker = "\n... [older context compacted to stay within the model window]"
+    for message in messages[2:cutoff]:
+        content = message.get("content")
+        if isinstance(content, str) and len(content) > limit:
+            message["content"] = content[:limit] + marker
+            changed = True
+        for call_item in message.get("tool_calls") or []:
+            function = call_item.get("function") or {}
+            arguments = function.get("arguments")
+            if isinstance(arguments, str) and len(arguments) > limit:
+                function["arguments"] = arguments[:limit] + marker
+                changed = True
+    return changed
 
 
 def call(url: str, key: str, payload: dict, retries: int = 3) -> dict:
@@ -226,6 +248,7 @@ def main() -> int:
     ]
     transcript: list[str] = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    last_prompt_tokens = 0
     steps, finished, error, timed_out = 0, False, "", False
     started = time.time()
 
@@ -237,6 +260,8 @@ def main() -> int:
                 steps = step - 1
                 break
             steps = step
+            if last_prompt_tokens > COMPACT_PROMPT_TOKENS and compact_history(messages):
+                transcript.append(f"\n[step {step}] compacted older tool history")
             payload = {"model": args.model, "messages": messages,
                        "tools": oai_tools(), "tool_choice": "auto", "max_tokens": 8000}
             if args.reasoning_effort:
@@ -249,6 +274,7 @@ def main() -> int:
             reported = response.get("usage") or {}
             usage["prompt_tokens"] += int(reported.get("prompt_tokens") or 0)
             usage["completion_tokens"] += int(reported.get("completion_tokens") or 0)
+            last_prompt_tokens = int(reported.get("prompt_tokens") or 0)
 
             message = (response.get("choices") or [{}])[0].get("message") or {}
             text = message.get("content") or ""
