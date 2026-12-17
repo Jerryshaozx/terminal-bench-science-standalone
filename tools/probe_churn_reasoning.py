@@ -13,7 +13,7 @@ import urllib.request
 TARGETS = {
     "astra": {
         "url": "https://sub.scitrace.cc/v1/chat/completions",
-        "model": "openai/gpt-6-astra",
+        "model": "gpt-6-astra",
         "key_env": "ASTRA_API_KEY",
     },
     "deepseek": {
