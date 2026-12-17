@@ -167,6 +167,7 @@ def main() -> int:
     parser.add_argument("--command-seconds", type=int, default=COMMAND_SECONDS_DEFAULT)
     parser.add_argument("--label", default=None)
     parser.add_argument("--disable-thinking", action="store_true")
+    parser.add_argument("--reasoning-effort", default=None)
     args = parser.parse_args()
 
     TASK = Path(args.task).resolve()
@@ -181,6 +182,19 @@ def main() -> int:
     shutil.copytree(TASK, run_dir / "task-snapshot",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copyfile(Path(__file__), run_dir / "runner.py.snapshot")
+    (run_dir / "request_config.json").write_text(
+        json.dumps({
+            "model": args.model,
+            "base_url": args.base_url,
+            "reasoning_effort": args.reasoning_effort,
+            "disable_thinking": args.disable_thinking,
+            "max_steps": args.max_steps,
+            "max_seconds": args.max_seconds,
+            "command_seconds": args.command_seconds,
+            "max_tokens": 8000,
+        }, indent=2),
+        encoding="utf-8",
+    )
 
     box = Sandbox(TASK)
     import agent_run
@@ -225,6 +239,8 @@ def main() -> int:
             steps = step
             payload = {"model": args.model, "messages": messages,
                        "tools": oai_tools(), "tool_choice": "auto", "max_tokens": 8000}
+            if args.reasoning_effort:
+                payload["reasoning_effort"] = args.reasoning_effort
             if args.disable_thinking:
                 payload["chat_template_kwargs"] = {"enable_thinking": False}
             response = call(args.base_url, key, payload)
@@ -289,7 +305,8 @@ def main() -> int:
     shutil.copytree(box.app, run_dir / "submission",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     grading = grade(box.app)
-    summary = {"label": label, "model": args.model, "steps": steps,
+    summary = {"label": label, "model": args.model,
+               "reasoning_effort": args.reasoning_effort, "steps": steps,
                "wall_seconds": round(time.time() - started, 1), "hit_wall_clock": timed_out,
                "finished": finished, "usage": usage, "error": error,
                "status": "infrastructure_error" if error else
